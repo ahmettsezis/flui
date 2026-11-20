@@ -83,5 +83,6 @@ docker logs flui 2>&1 | grep "initial admin password"    # Docker / Compose
 
 ## Upgrade
 
-Rebuild and restart. Database migrations run automatically on start. `flui.db` contains only metric
-samples, so deleting it and starting fresh is also safe.
+Rebuild and restart with the same data directory (or Docker volume). Database migrations run
+automatically on start. Do not delete `flui.db` during an upgrade: it holds users, sessions,
+monitored nodes, audit records and metric samples.

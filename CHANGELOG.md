@@ -15,8 +15,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   `workers` fields and the `worker` column are dropped from the API and database.
 - Metric columns that were collected but never displayed (`buffer_*_byte_size`, `emit_count`,
   `rollback_count`, `slow_flush_count`, `flush_time_count`) are no longer stored.
-- **Removed:** the `flui-server backup` command. `flui.db` holds only metric samples and can be
-  replaced by a fresh database at any time.
+- **Removed:** the `flui-server backup` command. Keep the existing data directory when upgrading.
 - Node details now show aggregate charts and a searchable, sortable output table with activity filters.
   Plugin charts open on selection instead of rendering every plugin at once.
 - Explain generated Fluentd IDs, missing metrics, buffer percentages and retry counters in the dashboard.
