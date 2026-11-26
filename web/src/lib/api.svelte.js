@@ -15,11 +15,11 @@ export class ApiError extends Error {
   }
 }
 
-export async function api(path, { method = 'GET', body } = {}) {
+export async function api(path, { method = 'GET', body, signal } = {}) {
   const headers = { Accept: 'application/json' };
   if (body !== undefined) headers['Content-Type'] = 'application/json';
   if (method !== 'GET' && csrfToken) headers['X-CSRF-Token'] = csrfToken;
-  const res = await fetch(path, { method, headers, body: body !== undefined ? JSON.stringify(body) : undefined });
+  const res = await fetch(path, { method, headers, signal, body: body !== undefined ? JSON.stringify(body) : undefined });
   if (res.status === 401 && !path.startsWith('/api/v1/auth/login')) {
     session.user = null;
     csrfToken = null;

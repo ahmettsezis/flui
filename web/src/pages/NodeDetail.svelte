@@ -3,6 +3,7 @@
   import Chart from '../lib/Chart.svelte';
   import NodeForm from './NodeForm.svelte';
   import { aggregatePlugins, pluginRows, filterAndSortPlugins, pluginKey } from '../lib/metrics.js';
+  import { createSequencer } from '../lib/loader.js';
 
   let { id } = $props();
   let node = $state(null), metrics = $state(null), range = $state('1h'), error = $state(''), lastRefresh = $state(null);
@@ -12,12 +13,18 @@
   const ranges = ['15m', '1h', '6h', '24h', '2d', '7d'];
   const palette = ['#2563eb', '#dc2626', '#16a34a', '#d97706', '#7c3aed', '#0891b2', '#db2777', '#65a30d'];
 
+  const nextTicket = createSequencer();
+
   async function load(nodeID, selectedRange, signal) {
+    const ticket = nextTicket();
     try {
-      const [n, m] = await Promise.all([api(`/api/v1/nodes/${nodeID}`), api(`/api/v1/nodes/${nodeID}/metrics?range=${selectedRange}`)]);
-      if (signal.aborted) return;
+      const [n, m] = await Promise.all([
+        api(`/api/v1/nodes/${nodeID}`, { signal }),
+        api(`/api/v1/nodes/${nodeID}/metrics?range=${selectedRange}`, { signal }),
+      ]);
+      if (!ticket.isLatest() || signal?.aborted) return;
       node = n; metrics = m; error = ''; lastRefresh = new Date();
-    } catch (e) { if (!signal.aborted && e.status !== 401) error = e.message; }
+    } catch (e) { if (!signal?.aborted && ticket.isLatest() && e.status !== 401) error = e.message; }
   }
 
   $effect(() => {
@@ -68,7 +75,7 @@
     </div>
     <div class="row">
       {#if lastRefresh}<span class="muted">Updated {lastRefresh.toLocaleTimeString()}</span>{/if}
-      <button class="secondary" onclick={() => load(id, range, { aborted: false })}>Refresh</button>
+      <button class="secondary" onclick={() => load(id, range)}>Refresh</button>
       {#if canEdit}
         <button class="secondary" onclick={() => editing = true}>Edit</button>
         <button class="danger" onclick={remove}>{deleting ? 'Confirm delete' : 'Delete'}</button>
