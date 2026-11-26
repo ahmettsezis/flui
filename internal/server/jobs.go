@@ -22,7 +22,8 @@ func InitialPasswordFile(cfg config.Config) string {
 	return filepath.Join(cfg.DataDir, "initial-admin-password")
 }
 
-// bootstrapAdmin creates the first admin user and writes its password to a 0600 file and, once, to the log.
+// bootstrapAdmin creates the first admin user and writes its password to a 0600 file.
+// The password itself is never logged.
 func bootstrapAdmin(ctx context.Context, svc *auth.Service, path string, log *slog.Logger) error {
 	pw, created, err := svc.Bootstrap(ctx)
 	if err != nil || !created {
@@ -31,8 +32,8 @@ func bootstrapAdmin(ctx context.Context, svc *auth.Service, path string, log *sl
 	if err := os.WriteFile(path, []byte(pw+"\n"), 0o600); err != nil {
 		return err
 	}
-	log.Warn("initial admin password created; sign in as admin and change it",
-		"username", "admin", "password", pw, "file", path)
+	log.Warn("initial admin password created; read it from the file, sign in as admin and change it",
+		"username", "admin", "file", path)
 	return nil
 }
 

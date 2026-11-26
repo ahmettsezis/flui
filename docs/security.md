@@ -56,8 +56,8 @@ these roles:
 | Internal CA | `<data_dir>/tls/` | Key encrypted with the master key. Signs the self-signed server certificate. |
 | Initial admin password | `<data_dir>/initial-admin-password` | Mode `0600`. Deleted after the first password change. |
 
-flui does not log passwords, tokens, session IDs or keys, with one exception: the initial admin password
-is written to the log once, when it is created on first start. Change it right away.
+flui does not log passwords, tokens, session IDs or keys. The initial admin password exists only in
+`<data_dir>/initial-admin-password`; change it right away.
 
 ## Hardening checklist
 

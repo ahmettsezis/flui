@@ -68,12 +68,13 @@ docker compose -f deploy/compose/docker-compose.yml up -d --build
 
 ## First login
 
-On first start flui creates the user `admin` with a random password and writes it **once** to the log
-and to `<data_dir>/initial-admin-password` (mode `0600`):
+On first start flui creates the user `admin` with a random password and writes it to
+`<data_dir>/initial-admin-password` (mode `0600`). The password is never written to the log.
+Read it from the file:
 
 ```sh
-sudo cat /var/lib/flui/initial-admin-password            # systemd install
-docker logs flui 2>&1 | grep "initial admin password"    # Docker / Compose
+sudo cat /var/lib/flui/initial-admin-password                                # systemd install
+docker run --rm -v flui-data:/data alpine cat /data/initial-admin-password   # Docker / Compose
 ```
 
 1. Open `https://<host>:8443`. With the default self-signed certificate your browser will warn once;

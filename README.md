@@ -27,7 +27,7 @@ add a `monitor_agent` source block to the Fluentd config ([docs/setup.md](docs/s
 git clone https://github.com/ahmettsezis/flui.git && cd flui
 docker build -f deploy/docker/Dockerfile -t flui .
 docker run -d --name flui -p 8443:8443 -v flui-data:/data flui
-docker logs flui 2>&1 | grep "initial admin password"
+docker run --rm -v flui-data:/data alpine cat /data/initial-admin-password
 ```
 
 ### Linux VM (systemd)

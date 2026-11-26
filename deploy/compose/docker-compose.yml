@@ -1,5 +1,5 @@
 # flui with Docker Compose. See docs/installation.md.
-# First login: docker compose logs flui | grep "initial admin password"
+# First login: docker run --rm -v flui-data:/data alpine cat /data/initial-admin-password
 services:
   flui:
     image: flui
@@ -23,3 +23,5 @@ services:
 
 volumes:
   flui-data:
+    # Fixed name so the first-login command in docs/installation.md works for Compose too.
+    name: flui-data
