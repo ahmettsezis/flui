@@ -8,4 +8,4 @@
 - UI: `npm --prefix web ci && npm --prefix web run build` (outputs to `internal/webui/dist`; the build script restores `.gitkeep`).
 - Image: `docker build -f deploy/docker/Dockerfile -t flui:dev .`, smoke test `curl -k https://127.0.0.1:8443/readyz`.
 - Docs lint: `npx --yes markdownlint-cli2@0.18.1 "**/*.md"`.
-- Dependencies: pin exact versions published at least 7 days ago; pin GitHub Actions and base images by SHA/digest.
+- Dependencies: pin exact versions published at least 7 days ago; pin base images by digest.

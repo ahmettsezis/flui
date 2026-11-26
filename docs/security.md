@@ -70,6 +70,6 @@ flui does not log passwords, tokens, session IDs or keys. The initial admin pass
 
 ## Supply chain
 
-CI runs `govulncheck`, `golangci-lint` (including `gosec`) and `npm audit` on every change, and builds and
-smoke-tests the container image. Dependencies are pinned to exact versions; GitHub Actions and base images
-are pinned by digest. There are no signed releases yet: build the binary or image from source.
+`make lint` runs `govulncheck`, `golangci-lint` (including `gosec`) and the documentation lint locally.
+Dependencies are pinned to exact versions; container base images are pinned by digest. There are no
+signed releases yet: build the binary or image from source.
