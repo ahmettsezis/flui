@@ -2,7 +2,7 @@
   import { untrack } from 'svelte';
   import { api, navigate } from '../lib/api.svelte.js';
 
-  let { node = null } = $props();
+  let { node = null, onclose = null } = $props();
   let name = $state(untrack(() => node?.name ?? ''));
   let monitor_url = $state(untrack(() => node?.monitor_url ?? 'http://'));
   let error = $state(''), fieldError = $state({}), testResult = $state(null), busy = $state(false);
@@ -21,7 +21,7 @@
     try {
       const r = await api(node ? `/api/v1/nodes/${node.id}` : '/api/v1/nodes',
         { method: node ? 'PUT' : 'POST', body: { name, monitor_url } });
-      if (node) navigate(`/nodes/${node.id}`);
+      if (node) { if (onclose) onclose(); else navigate(`/nodes/${node.id}`); }
       else added = r;
     } catch (e2) { applyErr(e2); }
     finally { busy = false; }
@@ -74,7 +74,11 @@
     <div class="row">
       <button type="submit" disabled={busy}>{node ? 'Save' : 'Add node'}</button>
       <button type="button" class="secondary" onclick={test} disabled={busy}>Test connection</button>
-      <a class="link" href="#/">Cancel</a>
+      {#if onclose}
+        <button type="button" class="link" onclick={onclose}>Cancel</button>
+      {:else}
+        <a class="link" href="#/">Cancel</a>
+      {/if}
     </div>
   </form>
 {/if}

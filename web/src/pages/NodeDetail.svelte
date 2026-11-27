@@ -61,11 +61,7 @@
 </script>
 
 {#if editing && node}
-  <div class="card">
-    <h1>Edit node</h1>
-    <NodeForm node={node} />
-    <button class="link" onclick={() => editing = false}>Cancel</button>
-  </div>
+  <NodeForm node={node} onclose={() => { editing = false; load(id, range); }} />
 {:else if node}
   <div class="head">
     <div>
