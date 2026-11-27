@@ -16,23 +16,23 @@ test('aggregates sparse plugin timelines by timestamp and preserves unavailable 
   assert.deepEqual(aggregatePlugins([]).ts, []);
 });
 
-test('activity uses recent rates and does not revive old samples', () => {
+test('plugin rows use the latest bucket, keep missing values null and sort nulls last', () => {
   const rows = pluginRows([
     { plugin_id: 'out_access', type: 'opensearch', ts: [10, 20], retry_count: [100, 100], retry_rate: [null, 0] },
     { plugin_id: 'out_access_2', type: 'opensearch', ts: [20], emit_records_rate: [5] },
     { plugin_id: 'object:old', type: 'opensearch', ts: [10], retry_rate: [2] },
-    { plugin_id: 'low_buffer', type: 'file', ts: [20], buffer_available_ratio: [5] },
     { plugin_id: 'unknown', type: 'http', ts: [10, 20], buffer_total_queued_size: [123, null] },
+    { plugin_id: 'empty', type: 'file', ts: [] },
   ]);
-  assert.deepEqual(rows.map(p => p.state), ['Idle', 'Active', 'Earlier sample', 'Attention', 'No values']);
+  assert.equal(rows.length, 4);
   assert.notEqual(rows[0].key, rows[1].key);
-  assert.equal(rows[4].buffer_total_queued_size, null);
-  const attention = filterAndSortPlugins(rows, '', 'all', 'attention', false);
-  assert.equal(attention[0].plugin_id, 'low_buffer');
-  assert.equal(attention.at(-1).plugin_id, 'object:old');
-  assert.equal(filterAndSortPlugins(rows, 'OPENSearch', 'active', 'plugin_id', false).length, 1);
-  assert.equal(filterAndSortPlugins(rows, '', 'attention', 'plugin_id', false).length, 1);
+  assert.equal(rows[3].buffer_total_queued_size, null);
+  assert.equal(rows[0].retry_count, 100);
+  assert.equal(filterAndSortPlugins(rows, 'OPENSearch', 'plugin_id', false).length, 3);
   for (const descending of [true, false]) {
-    assert.equal(filterAndSortPlugins(rows, '', 'all', 'retry_count', descending)[0].plugin_id, 'out_access');
+    assert.equal(filterAndSortPlugins(rows, '', 'retry_count', descending)[0].plugin_id, 'out_access');
+    assert.equal(filterAndSortPlugins(rows, '', 'retry_count', descending).at(-1).retry_count, null);
   }
+  assert.deepEqual(filterAndSortPlugins(rows, '', 'plugin_id', false).map(p => p.plugin_id),
+    ['object:old', 'out_access', 'out_access_2', 'unknown']);
 });

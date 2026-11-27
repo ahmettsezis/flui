@@ -65,10 +65,9 @@ so they are not an exact simultaneous peak. Output rates can count the same reco
 passes through multiple outputs.
 
 The plugin table shows each plugin's latest bucket in the selected range. Search by ID or type;
-click a column heading to sort. **Attention first** prioritizes plugins with increasing retries or less
-than 10% free buffer. The activity filter includes these plus plugins with buffered data or output activity.
-The retry counter is cumulative and does not alone indicate a current failure. **Earlier sample** marks
-plugins absent from the newest bucket; these are excluded from activity filters.
+click a column heading to sort.
+The retry counter is cumulative and does not alone indicate a current failure. Rows of plugins absent
+from the newest bucket reflect earlier samples; these may belong to removed plugins.
 Select a plugin name to open its charts. Only one plugin's charts are open at a time.
 
 **Up** means the monitor endpoint is reachable, not that every output delivered its records successfully.

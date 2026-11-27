@@ -8,7 +8,7 @@
   let { id } = $props();
   let node = $state(null), metrics = $state(null), range = $state('1h'), error = $state(''), lastRefresh = $state(null);
   let editing = $state(false), deleting = $state(false);
-  let query = $state(''), filter = $state('all'), sort = $state('attention'), descending = $state(false);
+  let query = $state(''), sort = $state('plugin_id'), descending = $state(false);
   let selectedKey = $state(null);
   const ranges = ['15m', '1h', '6h', '24h', '2d', '7d'];
   const palette = ['#2563eb', '#dc2626', '#16a34a', '#d97706', '#7c3aed', '#0891b2', '#db2777', '#65a30d'];
@@ -48,7 +48,7 @@
   const allPlugins = $derived((metrics?.plugins ?? []).filter(p => p.ts.length));
   const totals = $derived(aggregatePlugins(allPlugins));
   const rows = $derived(pluginRows(allPlugins));
-  const visibleRows = $derived(filterAndSortPlugins(rows, query, filter, sort, descending));
+  const visibleRows = $derived(filterAndSortPlugins(rows, query, sort, descending));
   const selected = $derived(allPlugins.find(p => pluginKey(p) === selectedKey));
   const hasAnonymous = $derived(allPlugins.some(p => p.plugin_id.startsWith('object:')));
   const columns = [
@@ -121,20 +121,12 @@
       {/if}
       <div class="filters">
         <label>Search plugins<input type="search" placeholder="Plugin ID or type" bind:value={query} /></label>
-        <label>Show<select bind:value={filter}>
-          <option value="all">All plugins</option>
-          <option value="active">Active or needs attention</option>
-          <option value="attention">Needs attention</option>
-        </select></label>
-        <button class="secondary" onclick={() => { sort = 'attention'; descending = false; }}>Attention first</button>
       </div>
       <p class="muted help">{visibleRows.length} / {rows.length} plugins · Latest bucket per plugin in the selected range.
-        Attention: retries increasing or free buffer below 10%. Active: buffered data or output activity.
         Retry counter is cumulative; “–” means unavailable. Earlier samples may belong to removed plugins.</p>
       <div class="tablewrap">
         <table>
           <thead><tr>
-            <th scope="col">Activity</th>
             {#each columns as [field, label]}
               <th scope="col" aria-sort={sort === field ? (descending ? 'descending' : 'ascending') : 'none'}>
                 <button class="sort" onclick={() => setSort(field)}>{label}{sort === field ? (descending ? ' ↓' : ' ↑') : ''}</button>
@@ -144,7 +136,6 @@
           <tbody>
             {#each visibleRows as p (p.key)}
               <tr class:selected={selectedKey === p.key}>
-                <td class:warn={p.attention && !p.historical}>{p.state}</td>
                 <td class="plugin-name"><button class="link" aria-expanded={selectedKey === p.key}
                   onclick={() => selectedKey = selectedKey === p.key ? null : p.key}>{p.plugin_id}</button></td>
                 <td>{p.type}</td>
@@ -158,7 +149,7 @@
           </tbody>
         </table>
       </div>
-      {#if !visibleRows.length}<p class="empty muted">No plugins match these filters.</p>{/if}
+      {#if !visibleRows.length}<p class="empty muted">No plugins match this search.</p>{/if}
       <p class="muted help">Select a plugin name to open its charts below. Node totals always include all reported outputs.</p>
     </div>
     {#if selected}
@@ -207,7 +198,6 @@
   .stat { background: var(--card); border: 1px solid var(--border); border-radius: 8px; padding: 0.8rem 1rem; }
   .stat small { display: block; color: var(--muted); margin-bottom: 0.3rem; }
   .stat strong { font-size: 1.15rem; font-variant-numeric: tabular-nums; }
-  .warn { color: var(--bad); }
   .ranges { display: flex; gap: 0.4rem; margin-bottom: 1rem; }
   .ranges button { border: 1px solid var(--border); background: var(--card); color: var(--muted); border-radius: 4px; padding: 0.3rem 0.7rem; cursor: pointer; }
   .ranges button.active { color: var(--fg); border-color: var(--fg); }
