@@ -125,6 +125,7 @@ func TestAuthAndNodeFlow(t *testing.T) {
 	e := newEnv(t)
 	anon := &client{e: e}
 	expect(t, "nodes without session", anon.do("GET", "/api/v1/nodes", ""), 401)
+	expect(t, "index throughput without session", anon.do("GET", "/api/v1/index-throughput", ""), 401)
 	expect(t, "form login", anon.do("POST", "/api/v1/auth/login", "username=admin", "Content-Type", "application/x-www-form-urlencoded"), 403)
 	expect(t, "cross-site login", anon.do("POST", "/api/v1/auth/login", `{"username":"admin","password":"x"}`, "Origin", "https://evil.example"), 403)
 	expect(t, "bad password", anon.login("admin", "wrong"), 401)
@@ -137,6 +138,7 @@ func TestAuthAndNodeFlow(t *testing.T) {
 		t.Fatalf("user = %v", u)
 	}
 	expect(t, "nodes before password change", admin.do("GET", "/api/v1/nodes", ""), 403)
+	expect(t, "index throughput before password change", admin.do("GET", "/api/v1/index-throughput", ""), 403)
 	expect(t, "me before password change", admin.do("GET", "/api/v1/auth/me", ""), 200)
 
 	newPW := `{"current_password":"` + e.adminPW + `","new_password":"a-long-new-password"}`
@@ -166,6 +168,11 @@ func TestAuthAndNodeFlow(t *testing.T) {
 	expect(t, "list nodes", r, 200)
 	if !strings.Contains(r.raw, `"name":"web-1"`) || !strings.Contains(r.raw, `"status":{"state"`) {
 		t.Errorf("list = %s", r.raw)
+	}
+	r = admin.do("GET", "/api/v1/index-throughput", "")
+	expect(t, "index throughput", r, 200)
+	if !strings.Contains(r.raw, `"indexes":[]`) {
+		t.Errorf("index throughput = %s", r.raw)
 	}
 	path := "/api/v1/nodes/" + strconv.Itoa(id)
 	expect(t, "get node", admin.do("GET", path, ""), 200)

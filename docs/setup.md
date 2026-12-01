@@ -56,6 +56,15 @@ Per output plugin, from `/api/plugins.json`:
 A node is shown as **Down** when it cannot be reached and **Stale** when no data arrived within
 `collector.stale_after` (see [configuration](configuration.md)).
 
+## Reading the main dashboard
+
+The **Index throughput** table groups output plugin IDs across all nodes and sorts them by total
+records/s, highest first. Only nodes currently **Up** contribute; down or stale nodes are excluded.
+A rate appears after two successful collections. If a plugin counter is unavailable or reset, that
+node's contribution is omitted rather than treated as zero; the **Nodes** column shows how many nodes
+have a current rate out of how many up nodes report the ID. With `include_config false`, flui cannot
+read the destination index name, so use each output's unique `@id` as the stable index/route name shown here.
+
 ## Reading the node dashboard
 
 The overview charts aggregate all reported output plugins. Buffered bytes, queued chunks and

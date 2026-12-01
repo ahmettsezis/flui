@@ -1,12 +1,20 @@
 <script>
   import { api, bytes, rate, num, pct, stateLabel } from '../lib/api.svelte.js';
-  let nodes = $state(null), error = $state(''), lastRefresh = $state(null), page = $state(1);
+  let nodes = $state(null), indexRows = $state(null), error = $state(''), lastRefresh = $state(null), page = $state(1);
 
   const perPage = 9;
 
   async function load() {
-    try { nodes = await api('/api/v1/nodes'); error = ''; lastRefresh = new Date(); }
-    catch (e) { if (e.status !== 401) error = e.message; }
+    try {
+      const [nodeList, throughput] = await Promise.all([
+        api('/api/v1/nodes'),
+        api('/api/v1/index-throughput'),
+      ]);
+      nodes = nodeList;
+      indexRows = throughput.indexes ?? [];
+      error = '';
+      lastRefresh = new Date();
+    } catch (e) { if (e.status !== 401) error = e.message; }
   }
 
   $effect(() => {
@@ -44,6 +52,45 @@
     <a class="btn" href="#/nodes/new">Add your first node</a>
   </div>
 {:else}
+  <section class="card index-monitor" aria-labelledby="index-throughput-title">
+    <div class="monitor-head">
+      <div>
+        <h2 id="index-throughput-title">Index throughput</h2>
+        <p class="muted">Total records/s across nodes currently Up, grouped by output plugin ID.
+          Missing rates are excluded, not treated as zero.</p>
+      </div>
+      <span class="muted count">{indexRows?.length ?? 0} indexes</span>
+    </div>
+    {#if indexRows === null}
+      <p class="muted">Loading index throughput…</p>
+    {:else if indexRows.length === 0}
+      <p class="muted empty-table">No index throughput yet. Values appear after two successful collections.</p>
+    {:else}
+      <div class="tablewrap">
+        <table>
+          <thead>
+            <tr>
+              <th scope="col">Index / ID</th>
+              <th scope="col">Type</th>
+              <th scope="col" class="numeric">Nodes</th>
+              <th scope="col" class="numeric">Total records/s</th>
+            </tr>
+          </thead>
+          <tbody>
+            {#each indexRows as row (row.plugin_id)}
+              <tr>
+                <td class="index-name mono">{row.plugin_id}</td>
+                <td>{row.type || '–'}</td>
+                <td class="numeric" title="Nodes with a current rate / Up nodes reporting this ID">{row.rate_nodes}/{row.nodes}</td>
+                <td class="numeric throughput">{rate(row.emit_records_rate, ' rec/s')}</td>
+              </tr>
+            {/each}
+          </tbody>
+        </table>
+      </div>
+    {/if}
+  </section>
+
   <div class="grid">
     {#each pageNodes as n, i (n.id)}
       {@const ratio = freeRatio(n)}
@@ -101,6 +148,21 @@
   .empty { text-align: center; padding: 2.5rem; }
   .empty h2 { margin-top: 0; font-size: 1.1rem; }
   .empty p { color: var(--muted); }
+
+  .index-monitor { margin-bottom: 1rem; padding: 1rem 1.15rem; }
+  .monitor-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 1rem; margin-bottom: 0.85rem; }
+  .monitor-head h2 { margin: 0 0 0.3rem; font-size: 1rem; }
+  .monitor-head p { margin: 0; max-width: 760px; font-size: 0.82rem; line-height: 1.45; }
+  .count { flex-shrink: 0; font-size: 0.78rem; padding-top: 0.15rem; }
+  .tablewrap { max-height: 360px; overflow: auto; border-top: 1px solid var(--border); }
+  table { width: 100%; border-collapse: separate; border-spacing: 0; font-size: 0.85rem; }
+  th, td { padding: 0.65rem; border-bottom: 1px solid var(--border); text-align: left; white-space: nowrap; }
+  th { position: sticky; top: 0; z-index: 1; background: var(--card); color: var(--muted); font-size: 0.7rem; text-transform: uppercase; letter-spacing: 0.05em; }
+  tbody tr:hover { background: var(--bg); }
+  .numeric { text-align: right; font-variant-numeric: tabular-nums; }
+  .index-name { min-width: 190px; max-width: 420px; white-space: normal; overflow-wrap: anywhere; font-weight: 600; }
+  .throughput { font-weight: 700; }
+  .empty-table { margin: 0.5rem 0 0.2rem; font-size: 0.85rem; }
 
   .grid {
     display: grid;

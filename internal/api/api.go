@@ -65,6 +65,7 @@ func New(o Options) http.Handler {
 		mux.Handle("POST /api/v1/auth/password", anyUser(s.changePassword))
 
 		mux.Handle("GET /api/v1/nodes", viewer(s.listNodes))
+		mux.Handle("GET /api/v1/index-throughput", viewer(s.indexThroughput))
 		mux.Handle("POST /api/v1/nodes", operator(s.createNode))
 		mux.Handle("POST /api/v1/nodes/test", operator(s.testNode))
 		mux.Handle("GET /api/v1/nodes/{id}", viewer(s.getNode))

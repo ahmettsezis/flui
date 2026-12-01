@@ -2,10 +2,12 @@
 package collector
 
 import (
+	"cmp"
 	"context"
 	"database/sql"
 	"log/slog"
 	"net/http"
+	"slices"
 	"sync"
 	"time"
 
@@ -38,6 +40,17 @@ type Summary struct {
 	MinAvailableRatio *float64 `json:"min_available_ratio,omitempty"`
 	EmitRecordsRate   *float64 `json:"emit_records_rate,omitempty"`
 	WriteRate         *float64 `json:"write_rate,omitempty"`
+}
+
+// IndexThroughput is the current throughput of one output plugin ID across all up nodes.
+// EmitRecordsRate is nil when no node has two comparable counter samples yet; missing node
+// contributions are excluded rather than treated as zero.
+type IndexThroughput struct {
+	PluginID        string   `json:"plugin_id"`
+	Type            string   `json:"type"`
+	Nodes           int      `json:"nodes"`
+	RateNodes       int      `json:"rate_nodes"`
+	EmitRecordsRate *float64 `json:"emit_records_rate"`
 }
 
 type snapshot struct {
@@ -215,6 +228,89 @@ func (c *Collector) Status(id int64) Status {
 	if st.cur != nil {
 		out.Summary = summarize(st.cur, st.prev)
 	}
+	return out
+}
+
+// IndexThroughput returns current output throughput grouped by plugin ID across every up node.
+// Rows with a known rate sort first, highest first; unavailable rates sort last by ID.
+func (c *Collector) IndexThroughput() []IndexThroughput {
+	c.mu.RLock()
+	defer c.mu.RUnlock()
+
+	nodeIDs := make([]int64, 0, len(c.states))
+	for id := range c.states {
+		nodeIDs = append(nodeIDs, id)
+	}
+	slices.Sort(nodeIDs)
+
+	type aggregate struct {
+		typ       string
+		nodes     int
+		rateNodes int
+		rate      float64
+	}
+	byID := map[string]*aggregate{}
+	now := c.now()
+	for _, nodeID := range nodeIDs {
+		st := c.states[nodeID]
+		if st.cur == nil || st.lastErr != "" || now.Sub(st.lastSuccess) > c.cfg.StaleAfter.D() {
+			continue
+		}
+		var dt float64
+		if st.prev != nil {
+			dt = st.cur.ts.Sub(st.prev.ts).Seconds()
+		}
+		keys := make([]string, 0, len(st.cur.plugins))
+		for key := range st.cur.plugins {
+			keys = append(keys, key)
+		}
+		slices.Sort(keys)
+		for _, key := range keys {
+			p := st.cur.plugins[key]
+			a := byID[key]
+			if a == nil {
+				a = &aggregate{typ: p.Type}
+				byID[key] = a
+			}
+			a.nodes++
+			if st.prev == nil || dt <= 0 {
+				continue
+			}
+			old, ok := st.prev.plugins[key]
+			if !ok {
+				continue
+			}
+			if d, ok := delta(p.EmitRecords, old.EmitRecords); ok {
+				a.rate += d / dt
+				a.rateNodes++
+			}
+		}
+	}
+
+	out := make([]IndexThroughput, 0, len(byID))
+	for id, a := range byID {
+		row := IndexThroughput{PluginID: id, Type: a.typ, Nodes: a.nodes, RateNodes: a.rateNodes}
+		if a.rateNodes > 0 {
+			rate := a.rate
+			row.EmitRecordsRate = &rate
+		}
+		out = append(out, row)
+	}
+	slices.SortFunc(out, func(a, b IndexThroughput) int {
+		aMissing, bMissing := a.EmitRecordsRate == nil, b.EmitRecordsRate == nil
+		if aMissing != bMissing {
+			if aMissing {
+				return 1
+			}
+			return -1
+		}
+		if !aMissing {
+			if order := cmp.Compare(*b.EmitRecordsRate, *a.EmitRecordsRate); order != 0 {
+				return order
+			}
+		}
+		return cmp.Compare(a.PluginID, b.PluginID)
+	})
 	return out
 }
 

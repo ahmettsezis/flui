@@ -22,6 +22,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- Main dashboard index throughput table: current records/s are grouped by output plugin ID,
+  summed across all up nodes and sorted highest first.
 - Project documentation and repository layout.
 - `flui-server` skeleton: configuration (file + `FLUI_*` environment), SQLite storage with migrations,
   master key encryption, internal CA with automatic self-signed server certificate,

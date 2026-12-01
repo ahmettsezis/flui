@@ -161,3 +161,70 @@ func TestTest(t *testing.T) {
 		t.Fatalf("Test = %d, %v", count, err)
 	}
 }
+
+func TestIndexThroughput(t *testing.T) {
+	_, _, c := setup(t)
+	now := time.Unix(1_800_000_000, 0)
+	prev := now.Add(-10 * time.Second)
+	c.now = func() time.Time { return now }
+
+	pm := func(id string, emit float64) PluginMetrics {
+		return PluginMetrics{PluginID: id, Type: "opensearch", EmitRecords: &emit}
+	}
+	snap := func(ts time.Time, ps ...PluginMetrics) *snapshot {
+		s := &snapshot{ts: ts, plugins: map[string]PluginMetrics{}}
+		for _, p := range ps {
+			s.plugins[p.PluginID] = p
+		}
+		return s
+	}
+
+	c.states = map[int64]*nodeState{
+		1: {
+			lastSuccess: now,
+			cur:         snap(now, pm("out_access", 1100), pm("out_errors", 120)),
+			prev:        snap(prev, pm("out_access", 1000), pm("out_errors", 100)),
+		},
+		2: {
+			lastSuccess: now,
+			cur:         snap(now, pm("out_access", 3200), pm("out_audit", 50)),
+			prev:        snap(prev, pm("out_access", 3000)),
+		},
+		3: {
+			lastSuccess: now,
+			lastErr:     "connection refused",
+			cur:         snap(now, pm("out_access", 99900)),
+			prev:        snap(prev, pm("out_access", 99000)),
+		},
+		4: {
+			lastSuccess: now.Add(-31 * time.Second),
+			cur:         snap(now.Add(-31*time.Second), pm("out_access", 99900)),
+			prev:        snap(now.Add(-41*time.Second), pm("out_access", 99000)),
+		},
+		5: {
+			lastSuccess: now,
+			cur:         snap(now, pm("out_access", 10)),
+			prev:        snap(prev, pm("out_access", 100)),
+		},
+		6: {
+			lastSuccess: now,
+			cur:         snap(now, pm("out_access", 100)),
+		},
+	}
+
+	rows := c.IndexThroughput()
+	if len(rows) != 3 {
+		t.Fatalf("rows = %+v", rows)
+	}
+	if rows[0].PluginID != "out_access" || rows[0].Type != "opensearch" || rows[0].Nodes != 4 || rows[0].RateNodes != 2 ||
+		rows[0].EmitRecordsRate == nil || *rows[0].EmitRecordsRate != 30 {
+		t.Errorf("out_access row = %+v", rows[0])
+	}
+	if rows[1].PluginID != "out_errors" || rows[1].Nodes != 1 || rows[1].RateNodes != 1 ||
+		rows[1].EmitRecordsRate == nil || *rows[1].EmitRecordsRate != 2 {
+		t.Errorf("out_errors row = %+v", rows[1])
+	}
+	if rows[2].PluginID != "out_audit" || rows[2].Nodes != 1 || rows[2].RateNodes != 0 || rows[2].EmitRecordsRate != nil {
+		t.Errorf("out_audit row = %+v", rows[2])
+	}
+}
