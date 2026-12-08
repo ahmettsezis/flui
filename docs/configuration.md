@@ -57,7 +57,9 @@ retention: 30d
 
 | Key | Default | Description |
 |---|---|---|
-| `retention` | `2d` | How long metric samples are kept; maximum `365d` |
+| `retention` | `2d` | How long metric samples and forwarded Fluentd log lines are kept; maximum `365d` |
+
+Independently of `retention`, flui keeps at most the newest 5000 forwarded log lines per node.
 
 ## TLS
 

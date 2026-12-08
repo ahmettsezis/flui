@@ -1,6 +1,7 @@
 <script>
   import { api, bytes, rate, num, pct, stateLabel, navigate, session } from '../lib/api.svelte.js';
   import Chart from '../lib/Chart.svelte';
+  import LogConsole from '../lib/LogConsole.svelte';
   import NodeForm from './NodeForm.svelte';
   import { aggregatePlugins, pluginRows, filterAndSortPlugins, pluginKey } from '../lib/metrics.js';
   import { createSequencer } from '../lib/loader.js';
@@ -92,6 +93,8 @@
   {#if error}<p class="error" role="alert">Could not refresh: {error}. Showing the last loaded data.</p>{/if}
   <p class="muted freshness">Last collection: {node.status.last_seen ? new Date(node.status.last_seen).toLocaleString() : 'Waiting for data'}.
     Up means monitor_agent is reachable; it does not confirm delivery to OpenSearch.</p>
+
+  <LogConsole node={node} canEdit={canEdit} onchange={() => load(id, range)} />
 
   <div class="ranges">
     {#each ranges as v (v)}

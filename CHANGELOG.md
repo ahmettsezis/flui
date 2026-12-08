@@ -25,6 +25,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - Main dashboard index throughput table: current records/s are grouped by output plugin ID,
   summed across all up nodes and sorted highest first.
 - Sidebar node shortcuts with live state dots for direct navigation to every node detail page.
+- Node log console: Fluentd forwards its own warn, error and fatal lines through `@FLUENT_LOG` and
+  `out_http` to the token-authenticated `POST /api/v1/ingest/logs`. The node page shows them with level
+  and text filters. New nodes get a log token in their snippet; existing nodes can create one on the node page.
 - Project documentation and repository layout.
 - `flui-server` skeleton: configuration (file + `FLUI_*` environment), SQLite storage with migrations,
   master key encryption, internal CA with automatic self-signed server certificate,

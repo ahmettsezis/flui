@@ -262,7 +262,9 @@ func (c *Collector) IndexThroughput() []IndexThroughput {
 		}
 		keys := make([]string, 0, len(st.cur.plugins))
 		for key := range st.cur.plugins {
-			keys = append(keys, key)
+			if !nodes.IsLogForwarder(key) {
+				keys = append(keys, key)
+			}
 		}
 		slices.Sort(keys)
 		for _, key := range keys {

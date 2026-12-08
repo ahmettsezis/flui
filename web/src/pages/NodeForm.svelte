@@ -42,6 +42,8 @@
        flui will start collecting within one interval.</p>
     <pre class="snippet">{added.snippet}</pre>
     <p class="muted">Allow TCP {added.monitor_url.match(/:(\d+)$/)?.[1] ?? '24220'} only from the flui server — monitor_agent has no authentication.</p>
+    <p class="muted">The <code>@FLUENT_LOG</code> block forwards Fluentd's warn, error and fatal lines to the node's log console.
+      Its token is shown only once; create a new one on the node page if needed.</p>
     <div class="row">
       <a class="btn" href="#/nodes/{added.id}">Open node</a>
       <a class="link" href="#/">Back to nodes</a>

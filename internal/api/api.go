@@ -31,18 +31,21 @@ type Options struct {
 	Nodes     *nodes.Repo
 	Collector *collector.Collector
 	Config    config.Config
+	// PublicURL is the base URL Fluentd nodes use to reach flui, e.g. for log forwarding.
+	PublicURL string
 	// OnPasswordChanged is called after a user changed their password (e.g. to remove the initial password file).
 	OnPasswordChanged func(*auth.User)
 }
 
 type server struct {
 	Options
-	trusted      []netip.Prefix
-	loginLimiter *auth.RateLimiter
+	trusted       []netip.Prefix
+	loginLimiter  *auth.RateLimiter
+	ingestLimiter *auth.RateLimiter
 }
 
 func New(o Options) http.Handler {
-	s := &server{Options: o, loginLimiter: auth.NewRateLimiter(10, time.Minute)}
+	s := &server{Options: o, loginLimiter: auth.NewRateLimiter(10, time.Minute), ingestLimiter: auth.NewRateLimiter(120, time.Minute)}
 	for _, p := range o.Config.Server.TrustedProxies {
 		if pfx, err := netip.ParsePrefix(p); err == nil {
 			s.trusted = append(s.trusted, pfx)
@@ -72,6 +75,9 @@ func New(o Options) http.Handler {
 		mux.Handle("PUT /api/v1/nodes/{id}", operator(s.updateNode))
 		mux.Handle("DELETE /api/v1/nodes/{id}", operator(s.deleteNode))
 		mux.Handle("GET /api/v1/nodes/{id}/metrics", viewer(s.nodeMetrics))
+		mux.Handle("GET /api/v1/nodes/{id}/logs", viewer(s.nodeLogs))
+		mux.Handle("POST /api/v1/nodes/{id}/log-token", operator(s.rotateLogToken))
+		mux.HandleFunc("POST /api/v1/ingest/logs", s.ingestLogs)
 	}
 	mux.HandleFunc("/api/", func(w http.ResponseWriter, _ *http.Request) {
 		writeError(w, http.StatusNotFound, "not found")

@@ -114,6 +114,7 @@ func Run(ctx context.Context, cfg config.Config, log *slog.Logger, ln net.Listen
 
 	handler := api.New(api.Options{
 		DB: st, SQL: st.DB, Logger: log, UI: webui.FS(), Auth: authSvc, Nodes: repo, Collector: coll, Config: cfg,
+		PublicURL: PublicURL(cfg),
 		OnPasswordChanged: func(*auth.User) {
 			if err := os.Remove(pwFile); err == nil {
 				log.Info("removed initial admin password file", "path", pwFile)

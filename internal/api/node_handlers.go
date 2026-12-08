@@ -65,9 +65,15 @@ func (s *server) createNode(w http.ResponseWriter, r *http.Request) {
 	if s.nodeErr(w, r, err) {
 		return
 	}
+	token, err := s.Nodes.RotateLogToken(r.Context(), n.ID)
+	if err != nil {
+		s.internalError(w, r, err)
+		return
+	}
+	n.LogsEnabled = true
 	s.audit(r, "node.create", n)
 	s.Collector.Trigger()
-	writeJSON(w, http.StatusCreated, nodeResponse{Node: n, Status: s.Collector.Status(n.ID), Snippet: nodes.Snippet(n)})
+	writeJSON(w, http.StatusCreated, nodeResponse{Node: n, Status: s.Collector.Status(n.ID), Snippet: s.snippet(n, token)})
 }
 
 func (s *server) updateNode(w http.ResponseWriter, r *http.Request) {

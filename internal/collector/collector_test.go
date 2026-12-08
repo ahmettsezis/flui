@@ -187,8 +187,8 @@ func TestIndexThroughput(t *testing.T) {
 		},
 		2: {
 			lastSuccess: now,
-			cur:         snap(now, pm("out_access", 3200), pm("out_audit", 50)),
-			prev:        snap(prev, pm("out_access", 3000)),
+			cur:         snap(now, pm("out_access", 3200), pm("out_audit", 50), pm("flui_logs", 20), pm("flui_logs_discard", 90)),
+			prev:        snap(prev, pm("out_access", 3000), pm("flui_logs", 10), pm("flui_logs_discard", 10)),
 		},
 		3: {
 			lastSuccess: now,

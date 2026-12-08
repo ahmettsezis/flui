@@ -29,6 +29,7 @@ Reload Fluentd (`sudo systemctl reload fluentd`). The node turns **Up** in flui 
 | From | To | Port | Purpose |
 |---|---|---|---|
 | flui server | Fluentd host | TCP 24220 | Metrics pull |
+| Fluentd host | flui server | TCP 8443 | Log forwarding (optional) |
 
 `monitor_agent` has **no authentication and no TLS**. Allow port 24220 **only from the flui server's IP**, for example:
 
@@ -39,6 +40,69 @@ sudo firewall-cmd --reload
 # ufw
 sudo ufw allow from 10.0.0.10 to any port 24220 proto tcp
 ```
+
+## 3. Forward Fluentd's own logs (optional)
+
+The node page has a **Fluentd log** console that shows Fluentd's own `warn`, `error` and `fatal` lines,
+such as failed flushes or configuration warnings. Fluentd pushes them with its built-in `@FLUENT_LOG` label
+and `out_http` output; nothing is installed. Application records passing through Fluentd are not collected.
+
+The snippet shown after **Add node** already contains this block with a token for the node. For existing
+nodes, select **Set up log forwarding** (or **New token**) in the console. The token is shown only once;
+a new token stops the old one from working.
+
+```
+<label @FLUENT_LOG>
+  <filter fluent.**>
+    @type grep
+    <exclude>
+      key message
+      pattern /^\[flui_logs\]/
+    </exclude>
+  </filter>
+  <filter fluent.**>
+    @type record_transformer
+    <record>
+      level ${tag_parts[1]}
+      time ${time}
+    </record>
+  </filter>
+  <match fluent.{warn,error,fatal}>
+    @type http
+    @id flui_logs
+    endpoint https://flui.example.com:8443/api/v1/ingest/logs
+    headers {"Authorization":"Bearer <token from flui>"}
+    json_array true
+    retryable_response_codes [429, 503]
+    tls_ca_cert_path /etc/fluent/flui-ca.pem
+    <format>
+      @type json
+    </format>
+    <buffer>
+      flush_interval 5s
+      chunk_limit_size 512k
+      total_limit_size 16m
+      overflow_action drop_oldest_chunk
+      retry_max_interval 60s
+    </buffer>
+  </match>
+  <match fluent.**>
+    @type null
+    @id flui_logs_discard
+  </match>
+</label>
+```
+
+- The `grep` filter drops the forwarder's own errors, so an unreachable flui cannot feed back into itself.
+- The `flui_logs` and `flui_logs_discard` outputs appear in the node's plugin table but not in the
+  dashboard's index throughput table.
+- The endpoint uses `server.public_url`; set it (see [configuration](configuration.md)) so the snippet
+  contains an address the Fluentd hosts can reach.
+- With flui's self-signed certificate, copy `<data_dir>/tls/ca.pem` to `/etc/fluent/flui-ca.pem` on the
+  Fluentd host. With a publicly trusted certificate, remove `tls_ca_cert_path`.
+- If the configuration already has a `<label @FLUENT_LOG>`, merge the blocks into it.
+- Lines appear within about 5 s. flui keeps them for `retention` and at most the newest 5000 per node.
+  Requests are limited to 1 MiB, 2000 lines and 120 requests per minute per node; longer messages are shortened.
 
 ## What is collected
 
@@ -81,6 +145,10 @@ click a column heading to sort.
 The retry counter is cumulative and does not alone indicate a current failure. Rows of plugins absent
 from the newest bucket reflect earlier samples; these may belong to removed plugins.
 Select a plugin name to open its charts. Only one plugin's charts are open at a time.
+
+The **Fluentd log** console lists the newest forwarded lines, oldest at the top, and follows new lines
+while scrolled to the bottom. Toggle levels with the `warn`, `error` and `fatal` chips or filter by text.
+Fluentd prefixes plugin messages with the plugin `@id`, e.g. `[out_es] failed to flush the buffer`.
 
 **Up** means the monitor endpoint is reachable, not that every output delivered its records successfully.
 Zero buffered bytes can mean no traffic or fast flushing; use throughput and retries alongside it.

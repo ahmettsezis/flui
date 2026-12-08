@@ -211,6 +211,63 @@ func TestAuthAndNodeFlow(t *testing.T) {
 	}
 }
 
+func TestNodeLogFlow(t *testing.T) {
+	e := newEnv(t)
+	admin := &client{e: e}
+	expect(t, "login", admin.login("admin", e.adminPW), 200)
+	expect(t, "password change", admin.do("POST", "/api/v1/auth/password",
+		`{"current_password":"`+e.adminPW+`","new_password":"a-long-new-password"}`), 204)
+	r := admin.do("POST", "/api/v1/nodes", `{"name":"web-1","monitor_url":"127.0.0.1:1"}`)
+	expect(t, "create node", r, 201)
+	id := strconv.Itoa(int(r.body["id"].(float64)))
+	snippet, _ := r.body["snippet"].(string)
+	_, rest, _ := strings.Cut(snippet, `"Authorization":"Bearer `)
+	token, _, _ := strings.Cut(rest, `"`)
+	if !strings.HasPrefix(token, "flui_log_") || r.body["logs_enabled"] != true {
+		t.Fatalf("create response has no log token: %s", r.raw)
+	}
+
+	agent := &client{e: e}
+	batch := `[{"level":"warn","time":"2026-12-08 12:00:00 +0000","message":"[out_es] failed to flush the buffer."},
+		{"level":"info","message":"ignored"},{"level":"error","message":"boom"}]`
+	expect(t, "ingest without token", agent.do("POST", "/api/v1/ingest/logs", batch), 401)
+	expect(t, "ingest bad token", agent.do("POST", "/api/v1/ingest/logs", batch, "Authorization", "Bearer flui_log_wrong"), 401)
+	expect(t, "ingest bad body", agent.do("POST", "/api/v1/ingest/logs", `"x"`, "Authorization", "Bearer "+token), 400)
+	expect(t, "ingest", agent.do("POST", "/api/v1/ingest/logs", batch, "Authorization", "Bearer "+token,
+		"Origin", "https://elsewhere.example", "Content-Type", "application/json"), 204)
+	expect(t, "ingest ndjson", agent.do("POST", "/api/v1/ingest/logs", `{"level":"fatal","message":"down"}`+"\n",
+		"Authorization", "Bearer "+token, "Content-Type", "application/x-ndjson"), 204)
+	expect(t, "ingest too large", agent.do("POST", "/api/v1/ingest/logs", strings.Repeat(" ", maxIngestBody+1),
+		"Authorization", "Bearer "+token), 413)
+
+	path := "/api/v1/nodes/" + id + "/logs"
+	expect(t, "logs without session", agent.do("GET", path, ""), 401)
+	expect(t, "logs bad limit", admin.do("GET", path+"?limit=0", ""), 400)
+	expect(t, "logs missing node", admin.do("GET", "/api/v1/nodes/999/logs", ""), 404)
+	r = admin.do("GET", path, "")
+	expect(t, "logs", r, 200)
+	logs := r.body["logs"].([]any)
+	if len(logs) != 3 {
+		t.Fatalf("logs = %s", r.raw)
+	}
+	first, last := logs[0].(map[string]any), logs[2].(map[string]any)
+	if first["level"] != "warn" || first["plugin_id"] != "out_es" || last["level"] != "fatal" {
+		t.Errorf("logs = %s", r.raw)
+	}
+	r = admin.do("GET", path+"?after="+strconv.Itoa(int(logs[1].(map[string]any)["id"].(float64))), "")
+	if got := r.body["logs"].([]any); len(got) != 1 || got[0].(map[string]any)["message"] != "down" {
+		t.Errorf("logs after = %s", r.raw)
+	}
+
+	r = admin.do("POST", "/api/v1/nodes/"+id+"/log-token", "")
+	expect(t, "rotate token", r, 200)
+	if s, _ := r.body["snippet"].(string); !strings.Contains(s, "flui_log_") || strings.Contains(s, token) {
+		t.Errorf("rotated snippet = %s", s)
+	}
+	expect(t, "old token after rotate", agent.do("POST", "/api/v1/ingest/logs", batch, "Authorization", "Bearer "+token), 401)
+	expect(t, "rotate missing node", admin.do("POST", "/api/v1/nodes/999/log-token", ""), 404)
+}
+
 func TestLoginRateLimit(t *testing.T) {
 	e := newEnv(t)
 	c := &client{e: e}

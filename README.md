@@ -4,6 +4,7 @@ A minimal, secure web UI for monitoring one or more [Fluentd](https://www.fluent
 
 - **Buffers & throughput** – queue/stage size, available buffer space, retries, records/s per output plugin.
 - **Nothing to install on Fluentd hosts** – flui polls Fluentd's built-in `monitor_agent` (TCP 24220).
+- **Fluentd log console** – optional: Fluentd pushes its own warn/error/fatal lines to flui with built-in plugins.
 - **Easy to run** – a single static binary with an embedded UI and SQLite. No external database, no Prometheus.
 - **Secure by default** – TLS everywhere, Argon2id passwords, role-based access, audit log.
 

@@ -31,11 +31,61 @@ func TestNormalizeMonitorURL(t *testing.T) {
 }
 
 func TestSnippet(t *testing.T) {
-	s := Snippet(Node{Name: "web-1", MonitorURL: "http://10.0.0.21:24220"})
+	n := Node{Name: "web-1", MonitorURL: "http://10.0.0.21:24220"}
+	s := Snippet(n, "", "")
 	for _, want := range []string{"bind 10.0.0.21", "port 24220", "include_config false", "TCP 24220"} {
 		if !strings.Contains(s, want) {
 			t.Errorf("snippet missing %q:\n%s", want, s)
 		}
+	}
+	if strings.Contains(s, "@FLUENT_LOG") {
+		t.Error("log forwarding without token")
+	}
+	s = Snippet(n, "https://flui.lan:8443/api/v1/ingest/logs", "flui_log_abc")
+	for _, want := range []string{"<label @FLUENT_LOG>", "@id flui_logs", "pattern /^\\[flui_logs\\]/",
+		"endpoint https://flui.lan:8443/api/v1/ingest/logs", `"Authorization":"Bearer flui_log_abc"`, "fluent.{warn,error,fatal}"} {
+		if !strings.Contains(s, want) {
+			t.Errorf("log snippet missing %q:\n%s", want, s)
+		}
+	}
+}
+
+func TestLogToken(t *testing.T) {
+	ctx := context.Background()
+	st, err := store.Open(ctx, t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+	if _, err := st.Migrate(ctx); err != nil {
+		t.Fatal(err)
+	}
+	r := NewRepo(st.DB)
+	n, err := r.Create(ctx, Input{Name: "web-1", MonitorURL: "10.0.0.21"})
+	if err != nil || n.LogsEnabled {
+		t.Fatalf("create: %+v %v", n, err)
+	}
+	first, err := r.RotateLogToken(ctx, n.ID)
+	if err != nil || !strings.HasPrefix(first, "flui_log_") {
+		t.Fatalf("rotate: %q %v", first, err)
+	}
+	if got, err := r.ByLogToken(ctx, first); err != nil || got.ID != n.ID || !got.LogsEnabled {
+		t.Fatalf("lookup: %+v %v", got, err)
+	}
+	second, _ := r.RotateLogToken(ctx, n.ID)
+	if _, err := r.ByLogToken(ctx, first); !errors.Is(err, ErrNotFound) {
+		t.Errorf("old token still valid: %v", err)
+	}
+	if _, err := r.ByLogToken(ctx, second); err != nil {
+		t.Errorf("new token: %v", err)
+	}
+	for _, bad := range []string{"", "x", "flui_log_", second + "x"} {
+		if _, err := r.ByLogToken(ctx, bad); !errors.Is(err, ErrNotFound) {
+			t.Errorf("token %q accepted", bad)
+		}
+	}
+	if _, err := r.RotateLogToken(ctx, 999); !errors.Is(err, ErrNotFound) {
+		t.Errorf("rotate missing: %v", err)
 	}
 }
 

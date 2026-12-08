@@ -11,6 +11,7 @@ import (
 	"github.com/ahmettsezis/flui/internal/auth"
 	"github.com/ahmettsezis/flui/internal/collector"
 	"github.com/ahmettsezis/flui/internal/config"
+	"github.com/ahmettsezis/flui/internal/nodelogs"
 )
 
 const (
@@ -47,6 +48,11 @@ func runJobs(ctx context.Context, cfg config.Config, db *sql.DB, svc *auth.Servi
 			log.Error("pruning metrics failed", "err", err)
 		} else if n > 0 {
 			log.Debug("pruned old metrics", "rows", n)
+		}
+		if n, err := nodelogs.Prune(ctx, db, now.Add(-cfg.Retention.D())); err != nil {
+			log.Error("pruning node logs failed", "err", err)
+		} else if n > 0 {
+			log.Debug("pruned old node logs", "rows", n)
 		}
 		if err := svc.Cleanup(ctx); err != nil {
 			log.Error("cleaning up sessions failed", "err", err)
