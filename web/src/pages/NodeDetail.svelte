@@ -4,6 +4,7 @@
   import NodeForm from './NodeForm.svelte';
   import { aggregatePlugins, pluginRows, filterAndSortPlugins, pluginKey } from '../lib/metrics.js';
   import { createSequencer } from '../lib/loader.js';
+  import { refreshNodes } from '../lib/nodes.svelte.js';
 
   let { id } = $props();
   let node = $state(null), metrics = $state(null), range = $state('1h'), error = $state(''), lastRefresh = $state(null);
@@ -37,6 +38,7 @@
   async function remove() {
     if (!deleting) { deleting = true; return; }
     await api(`/api/v1/nodes/${id}`, { method: 'DELETE' });
+    refreshNodes();
     navigate('/');
   }
 

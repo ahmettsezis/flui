@@ -1,28 +1,32 @@
 <script>
   import { api, bytes, rate, num, pct, stateLabel } from '../lib/api.svelte.js';
-  let nodes = $state(null), indexRows = $state(null), error = $state(''), lastRefresh = $state(null), page = $state(1);
+  import { nodeState, refreshNodes, watchNodes } from '../lib/nodes.svelte.js';
+  let indexRows = $state(null), error = $state(''), lastRefresh = $state(null), page = $state(1);
 
   const perPage = 9;
 
-  async function load() {
+  async function loadThroughput() {
     try {
-      const [nodeList, throughput] = await Promise.all([
-        api('/api/v1/nodes'),
-        api('/api/v1/index-throughput'),
-      ]);
-      nodes = nodeList;
+      const throughput = await api('/api/v1/index-throughput');
       indexRows = throughput.indexes ?? [];
       error = '';
       lastRefresh = new Date();
     } catch (e) { if (e.status !== 401) error = e.message; }
   }
 
+  function refreshAll() {
+    loadThroughput();
+    refreshNodes();
+  }
+
   $effect(() => {
-    load();
-    const id = setInterval(load, 10000);
-    return () => clearInterval(id);
+    const unwatch = watchNodes();
+    loadThroughput();
+    const id = setInterval(loadThroughput, 10000);
+    return () => { unwatch(); clearInterval(id); };
   });
 
+  const nodes = $derived(nodeState.items);
   const maxPage = $derived(Math.max(1, Math.ceil((nodes?.length ?? 0) / perPage)));
   const currentPage = $derived(Math.min(page, maxPage));
   const pageNodes = $derived((nodes ?? []).slice((currentPage - 1) * perPage, currentPage * perPage));
@@ -37,14 +41,14 @@
   <h1>Nodes</h1>
   <div class="row">
     {#if lastRefresh}<span class="muted">Updated {lastRefresh.toLocaleTimeString()}</span>{/if}
-    <button class="secondary" onclick={load}>Refresh</button>
+    <button class="secondary" onclick={refreshAll}>Refresh</button>
     <a class="btn" href="#/nodes/new">+ Add node</a>
   </div>
 </div>
 
-{#if error}<p class="error">{error}</p>{/if}
+{#if error || nodeState.error}<p class="error">{error || nodeState.error}</p>{/if}
 {#if nodes === null}
-  <p class="muted">Loading…</p>
+  <p class="muted">{nodeState.error ? 'Could not load nodes.' : 'Loading…'}</p>
 {:else if nodes.length === 0}
   <div class="card empty">
     <h2>No nodes yet</h2>

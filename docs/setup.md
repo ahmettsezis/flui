@@ -58,6 +58,9 @@ A node is shown as **Down** when it cannot be reached and **Stale** when no data
 
 ## Reading the main dashboard
 
+The sidebar lists every configured node below **Dashboard** with its current state dot. Select a node
+name to open its detail page directly; the active node is highlighted.
+
 The **Index throughput** table groups output plugin IDs across all nodes and sorts them by total
 records/s, highest first. Only nodes currently **Up** contribute; down or stale nodes are excluded.
 A rate appears after two successful collections. If a plugin counter is unavailable or reset, that

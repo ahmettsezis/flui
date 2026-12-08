@@ -1,6 +1,7 @@
 <script>
   import { untrack } from 'svelte';
   import { api, navigate } from '../lib/api.svelte.js';
+  import { refreshNodes } from '../lib/nodes.svelte.js';
 
   let { node = null, onclose = null } = $props();
   let name = $state(untrack(() => node?.name ?? ''));
@@ -21,6 +22,7 @@
     try {
       const r = await api(node ? `/api/v1/nodes/${node.id}` : '/api/v1/nodes',
         { method: node ? 'PUT' : 'POST', body: { name, monitor_url } });
+      refreshNodes();
       if (node) { if (onclose) onclose(); else navigate(`/nodes/${node.id}`); }
       else added = r;
     } catch (e2) { applyErr(e2); }
