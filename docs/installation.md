@@ -1,89 +1,147 @@
 # Installation
 
-flui is a single binary: **`flui-server`** – the web UI, API and storage. Install it once;
-nothing is installed on the Fluentd hosts ([setup](setup.md)).
-
-There are no prebuilt packages or images yet; flui is built from source.
-
-## Requirements
+flui runs as one service, `flui-server`, on TCP **8443** (HTTPS). Nothing is installed on Fluentd hosts.
+There are no prebuilt packages yet; choose Docker or build from source.
 
 | | Minimum |
 |---|---|
-| OS | Linux (amd64 or arm64), or any host with Docker |
-| CPU / RAM | 1 vCPU, 256 MB RAM for ~50 Fluentd nodes |
-| Disk | ~1 GB per 50 nodes per year of metrics |
-| Fluentd | v1.14+ (`fluent-package` / `td-agent` 4+) |
-| Build | Go 1.26+ and Node.js ≥ 20.19 (not needed for the Docker build) |
+| Host | Linux amd64/arm64, 1 vCPU, 256 MB RAM for ~50 Fluentd nodes, ~1 GB disk per 50 nodes per year |
+| Fluentd | v1.14+ (`fluent-package` 5, `td-agent` 4) |
 
-Ports: flui listens on **TCP 8443** (HTTPS). For network rules, see [setup](setup.md#network-and-firewall).
+## Before you start: `public_url`
 
-## Option 1 – Build and install on a Linux VM
+Set `public_url` to the address **Fluentd hosts** use to reach flui. It is written into the Fluentd snippet
+and added to the self-signed certificate. Without a port it means 443.
+
+| Setup | `public_url` |
+|---|---|
+| Direct access | `https://flui.example.com:8443` |
+| Behind a load balancer on 443 | `https://flui.example.com` ([see below](#behind-a-load-balancer)) |
+
+Set it before adding nodes. Snippets created earlier keep the old address; create a new token on the node page.
+
+## Option 1: Docker Compose
+
+Needs Docker with the Compose plugin. Go and Node.js run inside the build image.
+
+1. In `deploy/compose/docker-compose.yml`, uncomment `environment` and set `FLUI_SERVER_PUBLIC_URL`.
+2. Build and start:
+
+   ```sh
+   docker compose -f deploy/compose/docker-compose.yml up -d --build
+   sleep 5; curl -k https://127.0.0.1:8443/readyz       # {"status":"ok"}
+   ```
+
+Data is stored in the Docker volume `flui-data`. Commands in this guide for Docker:
+
+| Task | Command |
+|---|---|
+| Initial password | `docker run --rm -v flui-data:/data alpine cat /data/initial-admin-password` |
+| CA for Fluentd | `docker run --rm -v flui-data:/data alpine cat /data/tls/ca.pem` |
+| Other commands | `docker compose -f deploy/compose/docker-compose.yml exec flui flui-server <command>` |
+
+## Option 2: systemd (Ubuntu / Debian)
+
+### 1. Build tools
+
+Distribution packages are often too old (Ubuntu 22.04 ships Go 1.18 and Node.js 12).
 
 ```sh
-git clone https://github.com/ahmettsezis/flui.git
-cd flui
-make build            # builds the UI into internal/webui/dist, then bin/flui-server
+sudo apt install -y git make curl ca-certificates
+
+# Go 1.27.4 – compare the SHA-256 with https://go.dev/dl/ (use arm64 instead of amd64 on ARM)
+curl -fLO https://go.dev/dl/go1.27.4.linux-amd64.tar.gz
+sha256sum go1.27.4.linux-amd64.tar.gz
+sudo rm -rf /usr/local/go && sudo tar -C /usr/local -xzf go1.27.4.linux-amd64.tar.gz
+echo 'export PATH=/usr/local/go/bin:$PATH' | sudo tee /etc/profile.d/go.sh
+export PATH=/usr/local/go/bin:$PATH
+
+# Node.js 22
+curl -fsSL https://deb.nodesource.com/setup_22.x | sudo -E bash -
+sudo apt install -y nodejs
+
+go version && node -v        # go1.27.4, v22.x
 ```
 
-Install with the bundled systemd unit:
+Behind a proxy, export `https_proxy` first; the build downloads npm and Go modules.
+
+### 2. Build and install
 
 ```sh
+git clone https://github.com/ahmettsezis/flui.git && cd flui
+make build                   # → bin/flui-server
+
 sudo install -m 0755 bin/flui-server /usr/bin/flui-server
 sudo useradd --system --home /var/lib/flui --shell /usr/sbin/nologin flui
 sudo install -d -o flui -g flui -m 0700 /var/lib/flui
 sudo install -D -m 0644 deploy/flui.yaml /etc/flui/flui.yaml
 sudo install -m 0644 deploy/systemd/flui-server.service /etc/systemd/system/
+```
+
+The build prints two accessibility warnings for `NodeList.svelte`; they do not affect the result.
+
+### 3. Configure and start
+
+Set `public_url` in `/etc/flui/flui.yaml` (see [above](#before-you-start-public_url)), then:
+
+```sh
 sudo systemctl daemon-reload && sudo systemctl enable --now flui-server
+sleep 5; curl -k https://127.0.0.1:8443/readyz       # {"status":"ok"}
+journalctl -u flui-server -n 20 --no-pager           # on errors
 ```
 
-This installs:
+The first start takes a few seconds (it creates the CA and certificate); until then `curl` reports
+*connection refused*.
 
-| Path | Purpose |
+| Task | Command |
 |---|---|
-| `/usr/bin/flui-server` | Binary |
-| `/etc/flui/flui.yaml` | Configuration ([reference](configuration.md)) |
-| `/var/lib/flui/` | Data: database, TLS files, master key |
-| `flui-server.service` | Hardened systemd unit, runs as user `flui` |
-
-## Option 2 – Docker
-
-```sh
-git clone https://github.com/ahmettsezis/flui.git && cd flui
-docker build -f deploy/docker/Dockerfile -t flui .
-docker run -d --name flui \
-  -p 8443:8443 \
-  -v flui-data:/data \
-  --read-only --cap-drop ALL --security-opt no-new-privileges \
-  flui
-```
-
-The image is distroless, runs as non-root (UID 65532) and stores everything in `/data`.
-
-## Option 3 – Docker Compose
-
-```sh
-git clone https://github.com/ahmettsezis/flui.git && cd flui
-docker compose -f deploy/compose/docker-compose.yml up -d --build
-```
+| Initial password | `sudo cat /var/lib/flui/initial-admin-password` |
+| CA for Fluentd | `sudo cat /var/lib/flui/tls/ca.pem` |
+| Other commands | `sudo -u flui flui-server <command>` |
 
 ## First login
 
-On first start flui creates the user `admin` with a random password and writes it to
-`<data_dir>/initial-admin-password` (mode `0600`). The password is never written to the log.
-Read it from the file:
+1. Open `public_url` (or `https://<host>:8443`). The self-signed certificate triggers a browser warning once;
+   compare it with `flui-server tls fingerprint`.
+2. Sign in as `admin` with the initial password and set a new one. The password file is then deleted.
+3. **Back up the master key** (`<data_dir>/master.key`) separately from the database. Without it the
+   internal CA key cannot be decrypted.
+4. Connect Fluentd: [Connecting Fluentd](setup.md).
 
-```sh
-sudo cat /var/lib/flui/initial-admin-password                                # systemd install
-docker run --rm -v flui-data:/data alpine cat /data/initial-admin-password   # Docker / Compose
+## Behind a load balancer
+
+Example: F5, nginx or HAProxy on `https://flui.example.com` (443) forwarding to flui on 8443.
+
+| Load balancer setting | Value |
+|---|---|
+| Backend | `https://<flui-ip>:8443`. flui only speaks HTTPS, so re-encrypt (F5: server SSL profile). |
+| `Host` header | Pass unchanged. flui compares it with `Origin`; a rewritten host makes sign-in fail with 403. |
+| `X-Forwarded-For` | Insert it. |
+| Health check | HTTPS `GET /readyz`, expect `ok`. |
+
+flui configuration:
+
+```yaml
+server:
+  public_url: "https://flui.example.com"
+  trusted_proxies: ["10.0.0.5/32"]   # load balancer (SNAT) addresses
 ```
 
-1. Open `https://<host>:8443`. With the default self-signed certificate your browser will warn once;
-   compare the fingerprint with `flui-server tls fingerprint`, or [use your own certificate](configuration.md#tls).
-2. Sign in as `admin`. You must set a new password; the initial password file is deleted.
-3. Add Fluentd nodes: [Connecting a Fluentd node](setup.md).
+Without `trusted_proxies`, every user appears with the load balancer's address, so the sign-in limit
+(10 attempts per minute per IP) applies to all users together. Allow 8443 on the flui host only from
+the load balancer. On Fluentd hosts, use the CA that issued the **load balancer's** certificate (see [setup](setup.md#3-ca-certificate)).
 
 ## Upgrade
 
-Rebuild and restart with the same data directory (or Docker volume). Database migrations run
-automatically on start. Do not delete `flui.db` during an upgrade: it holds users, sessions,
-monitored nodes, audit records and metric samples.
+Keep the data directory or volume; migrations run automatically on start.
+
+```sh
+git pull
+# Docker
+docker compose -f deploy/compose/docker-compose.yml up -d --build
+# systemd
+make build && sudo install -m 0755 bin/flui-server /usr/bin/flui-server && sudo systemctl restart flui-server
+```
+
+Before upgrading, stop flui and back up `<data_dir>` (`flui.db*`, `master.key`, `tls/`). Never delete
+`flui.db`: it holds users, nodes, audit records, metrics and logs.

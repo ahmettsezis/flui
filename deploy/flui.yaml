@@ -1,7 +1,10 @@
 # flui-server configuration example. All settings are optional; see docs/configuration.md.
 server:
   listen: ":8443"
+  # Address Fluentd hosts use to reach flui; no port means 443 (load balancer).
   # public_url: "https://flui.example.com:8443"
+  # Load balancer addresses allowed to set X-Forwarded-For.
+  # trusted_proxies: ["10.0.0.5/32"]
   # tls:
   #   cert_file: /etc/flui/tls/flui.crt
   #   key_file: /etc/flui/tls/flui.key
