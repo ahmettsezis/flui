@@ -1,18 +1,23 @@
 # Configuration
 
-flui works without configuration; in production set at least `server.public_url`.
+flui works without any configuration. Change settings only when you need to.
 
-- **File:** `/etc/flui/flui.yaml` (other path: `flui-server --config <path>`). Unknown keys are rejected.
-- **Environment:** `FLUI_` + key in upper case, dots as `_`, e.g. `server.public_url` → `FLUI_SERVER_PUBLIC_URL`.
-  Lists are comma-separated. Environment overrides the file.
-- **Durations:** `s`, `m`, `h`, `d`, e.g. `30s`, `12h`, `30d`.
-- Restart flui after changes.
+- **File:** `/etc/flui/flui.yaml` (change with `flui-server --config <path>`).
+- **Environment:** every key can be overridden with `FLUI_` + the key in upper case, dots replaced by `_`.
+  Example: `server.listen` → `FLUI_SERVER_LISTEN`.
+- **Precedence:** environment > file > defaults.
+- **Durations** use `s`, `m`, `h` or `d` (days), e.g. `30s`, `15m`, `12h`, `30d`.
+
+## Example
 
 ```yaml
 server:
   listen: ":8443"
-  public_url: "https://flui.example.com"
-  trusted_proxies: ["10.0.0.5/32"]
+  public_url: "https://flui.example.com:8443"
+  tls:
+    cert_file: /etc/flui/tls/flui.crt
+    key_file: /etc/flui/tls/flui.key
+
 retention: 30d
 ```
 
@@ -20,12 +25,13 @@ retention: 30d
 
 | Key | Default | Description |
 |---|---|---|
-| `server.listen` | `:8443` | Listen address |
-| `server.public_url` | `https://<hostname>:<port>` | `https://` URL Fluentd hosts and users use. Goes into the Fluentd snippet and the self-signed certificate. No port = 443. |
-| `server.tls.cert_file`, `server.tls.key_file` | – | Own PEM certificate (chain) and key, reloaded on change. Empty = self-signed. |
-| `server.trusted_proxies` | `[]` | CIDRs of load balancers whose `X-Forwarded-For` is trusted |
+| `server.listen` | `:8443` | Address and port to listen on |
+| `server.public_url` | auto | URL users use to reach flui |
+| `server.tls.cert_file` | – | PEM certificate (chain). Empty = self-signed, see [TLS](#tls) |
+| `server.tls.key_file` | – | PEM private key |
+| `server.trusted_proxies` | `[]` | CIDRs of reverse proxies allowed to set `X-Forwarded-For` |
 | `data_dir` | `/var/lib/flui` (`/data` in Docker) | Database, TLS files, master key |
-| `master_key_file` | `<data_dir>/master.key` | Encrypts the internal CA key; created if missing. Back it up. |
+| `master_key_file` | `<data_dir>/master.key` | 32-byte key used to encrypt secrets at rest; created if missing |
 | `log.level` | `info` | `debug`, `info`, `warn`, `error` |
 | `log.format` | `json` | `json` or `text` |
 
@@ -34,29 +40,30 @@ retention: 30d
 | Key | Default | Description |
 |---|---|---|
 | `auth.session_idle_timeout` | `30m` | Sign out after inactivity |
-| `auth.session_max_lifetime` | `12h` | Sign out after this time |
-| `auth.password_min_length` | `12` | Minimum password length (at least 8) |
+| `auth.session_max_lifetime` | `12h` | Sign out after this time regardless of activity |
+| `auth.password_min_length` | `12` | Minimum password length |
 | `auth.lockout_threshold` | `5` | Failed sign-ins before the account is locked |
-| `auth.lockout_duration` | `15m` | Lock duration |
+| `auth.lockout_duration` | `15m` | How long the account stays locked |
 
-## Collection and retention
+## Collection
 
 | Key | Default | Description |
 |---|---|---|
-| `collector.interval` | `10s` | Poll interval |
-| `collector.timeout` | `5s` | Timeout per poll; shorter than the interval |
-| `collector.stale_after` | `30s` | Mark a node **Stale** after this long without data |
-| `retention` | `2d` | Age limit for metrics and log lines, `1h` to `365d` |
+| `collector.interval` | `10s` | How often nodes are polled |
+| `collector.timeout` | `5s` | Timeout per request to `monitor_agent` |
+| `collector.stale_after` | `30s` | Mark a node **Stale** if no data arrived for this long |
 
-Log lines are additionally capped at the newest 5000 per node. Each log request may carry up to 1 MiB and
-2000 lines, at most 120 requests per minute per node; messages over 4 KiB are shortened.
+## Retention
+
+| Key | Default | Description |
+|---|---|---|
+| `retention` | `2d` | How long metric samples are kept; maximum `365d` |
 
 ## TLS
 
-flui always serves HTTPS (TLS 1.2+).
+flui always serves HTTPS.
 
-- **Self-signed (default):** flui creates an internal CA and a server certificate in `<data_dir>/tls/` for
-  `localhost`, the hostname, the host's IPs and the `public_url` host. Show fingerprints with
-  `flui-server tls fingerprint`.
-- **Own certificate:** set `server.tls.cert_file` and `server.tls.key_file`; renewals need no restart.
-- **Load balancer:** terminate TLS there and re-encrypt to flui ([installation](installation.md#behind-a-load-balancer)).
+- **Own certificate (recommended):** set `server.tls.cert_file` and `server.tls.key_file`. flui reloads them
+  when the files change, so certificate renewal (e.g. certbot) needs no restart.
+- **Self-signed (default):** flui creates an internal CA and a server certificate in `<data_dir>/tls/`.
+  Show the fingerprint with `flui-server tls fingerprint`.

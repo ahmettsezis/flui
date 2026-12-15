@@ -1,139 +1,96 @@
-# Connecting Fluentd
+# Connecting a Fluentd node
 
-Each Fluentd node needs one config block and, for the log console, flui's CA file. Nothing is installed.
+Nothing is installed on the Fluentd host. Fluentd's built-in `monitor_agent` exposes buffer and retry
+stats; flui **pulls** them every 10 s over HTTP.
+
+CPU, memory, disk and network of the Fluentd host are **not** collected – `monitor_agent` does not
+report them.
 
 ## 1. Add the node in flui
 
-Select **+ Add node**, enter a name and the `monitor_agent` URL, for example `http://10.0.0.21:24220`.
-**Test connection** checks reachability. After saving, flui shows the snippet for this node.
+**Nodes → Add node**, enter a name and the monitor URL (for example `http://10.0.0.21:24220`).
+flui shows the `monitor_agent` snippet below after the node is created.
 
-The snippet contains a log token that is shown **only once**. Lost it, or set `public_url` later? Select
-**New token** in the node's **Fluentd log** card; the old token stops working.
-
-## 2. Add the snippet to the Fluentd config
-
-Config file: `/etc/fluent/fluentd.conf` (fluent-package) or `/etc/td-agent/td-agent.conf` (td-agent).
-Use the generated snippet; it looks like this:
+## 2. Enable `monitor_agent`
 
 ```
 <source>
   @type monitor_agent
-  bind 10.0.0.21
+  bind 10.0.0.21        # the host's private IP – never 0.0.0.0 on a public interface
   port 24220
-  include_config false
+  include_config false  # do not expose your config (it may contain secrets)
 </source>
-
-<label @FLUENT_LOG>
-  <filter fluent.**>
-    @type grep
-    <exclude>
-      key message
-      pattern /^\[flui_logs\]/
-    </exclude>
-  </filter>
-  <filter fluent.**>
-    @type record_transformer
-    <record>
-      level ${tag_parts[1]}
-      time ${time}
-    </record>
-  </filter>
-  <match fluent.{warn,error,fatal}>
-    @type http
-    @id flui_logs
-    endpoint https://flui.example.com/api/v1/ingest/logs
-    headers {"Authorization":"Bearer flui_log_..."}
-    json_array true
-    retryable_response_codes [429, 503]
-    tls_ca_cert_path /etc/fluent/flui-ca.pem
-    <format>
-      @type json
-    </format>
-    <buffer>
-      flush_interval 5s
-      chunk_limit_size 512k
-      total_limit_size 16m
-      overflow_action drop_oldest_chunk
-      retry_max_interval 60s
-    </buffer>
-  </match>
-  <match fluent.**>
-    @type null
-    @id flui_logs_discard
-  </match>
-</label>
 ```
 
-- **`monitor_agent`** serves metrics. `bind` is the host's private IP, never `0.0.0.0` on a public
-  interface. Keep `include_config false`: otherwise the endpoint exposes your config, including credentials.
-- **`@FLUENT_LOG`** forwards Fluentd's own warn, error and fatal lines (not your application records). Omit
-  it if you only want metrics. If the config already has a `<label @FLUENT_LOG>`, merge the blocks into it.
-- Give every output in your config a unique `@id` (e.g. `@id out_access`). Otherwise Fluentd reports
-  generated names like `object:698` that change on restart.
+Reload Fluentd (`sudo systemctl reload fluentd`). The node turns **Up** in flui within one collection interval.
 
-## 3. CA certificate
-
-The log output verifies flui's certificate with `tls_ca_cert_path`. Save the matching CA on the Fluentd host
-as `/etc/fluent/flui-ca.pem` (readable by the Fluentd user):
-
-| flui certificate | CA file |
-|---|---|
-| Self-signed (default) | `<data_dir>/tls/ca.pem` from the flui server |
-| Load balancer or own certificate | The CA chain that issued it (e.g. your corporate root CA) |
-
-Do not set `tls_verify_mode none`: the certificate check protects the token.
-
-## 4. Reload and verify
-
-```sh
-sudo fluentd --dry-run -c /etc/fluent/fluentd.conf     # td-agent: sudo td-agent --dry-run -c <file>
-sudo systemctl reload fluentd                          # td-agent: sudo systemctl reload td-agent
-```
-
-The node turns **Up** within about 10 s. Log lines appear within about 5 s after Fluentd logs them; an empty
-console just means no warnings. To check log forwarding from the Fluentd host:
-
-```sh
-curl --cacert /etc/fluent/flui-ca.pem https://flui.example.com/readyz          # {"status":"ok"}
-grep flui_logs /var/log/fluent/fluentd.log                                      # forwarder errors, if any
-```
-
-`401` in that log means a wrong or replaced token; an SSL error means a wrong CA file or `public_url` host.
-
-The forwarder's own errors are logged only locally, never sent to flui, so a failing flui cannot loop.
-
-## Network
+## Network and firewall
 
 | From | To | Port | Purpose |
 |---|---|---|---|
-| flui server | Fluentd host | TCP 24220 | Metrics. No auth, no TLS: allow only the flui server. |
-| Fluentd host | flui (or load balancer) | TCP 8443 (or 443) | Log lines (optional) |
+| flui server | Fluentd host | TCP 24220 | Metrics pull |
+
+`monitor_agent` has **no authentication and no TLS**. Allow port 24220 **only from the flui server's IP**, for example:
 
 ```sh
-sudo ufw allow from <flui-ip> to any port 24220 proto tcp
 # firewalld
-sudo firewall-cmd --permanent --add-rich-rule='rule family=ipv4 source address=<flui-ip>/32 port port=24220 protocol=tcp accept'
+sudo firewall-cmd --permanent --add-rich-rule='rule family=ipv4 source address=10.0.0.10/32 port port=24220 protocol=tcp accept'
 sudo firewall-cmd --reload
+# ufw
+sudo ufw allow from 10.0.0.10 to any port 24220 proto tcp
 ```
 
-## Reading the dashboards
+## What is collected
 
-**Main dashboard.** The sidebar lists every node with its state: **Up** (reachable), **Down** (not
-reachable) or **Stale** (no data for `collector.stale_after`). **Index throughput** sums records/s per output
-`@id` across all up nodes, highest first. A rate needs two collections; **Nodes** shows how many nodes have
-a rate out of how many report the ID. flui cannot see index names, so the `@id` names the route. The
-`flui_logs*` outputs are left out.
+Per output plugin, from `/api/plugins.json`:
 
-**Node page.**
+| Metric | Meaning |
+|---|---|
+| `buffer_queue_length` | Chunks waiting to be flushed |
+| `buffer_stage_length` | Chunks still being filled |
+| `buffer_total_queued_size` | Total buffered bytes |
+| `buffer_available_buffer_space_ratios` | Free buffer space (%) |
+| `retry_count` | Cumulative retries, also shown as a rate |
+| `emit_records`, `write_count` | Shown as rates (records/s, writes/s) |
 
-- Charts sum all outputs; *free buffer* is the lowest percentage of any output, not disk space.
-- The plugin table shows each output's latest values. The retry counter is cumulative, so a high value alone
-  is not a current failure. Select a plugin to open its charts.
-- The **Fluentd log** console shows the newest lines at the bottom. Filter by level or text; messages start
-  with the plugin `@id`, e.g. `[out_es] failed to flush the buffer`.
-- Missing values are shown as `–` and never counted as zero. **Up** means `monitor_agent` answers, not that
-  every output delivers.
+A node is shown as **Down** when it cannot be reached and **Stale** when no data arrived within
+`collector.stale_after` (see [configuration](configuration.md)).
 
-Collected per output: `buffer_queue_length`, `buffer_stage_length`, `buffer_total_queued_size`,
-`buffer_available_buffer_space_ratios`, `retry_count`, `emit_records`, `write_count`. Host CPU, memory and
-disk are not collected.
+## Reading the main dashboard
+
+The sidebar lists every configured node below **Dashboard** with its current state dot. Select a node
+name to open its detail page directly; the active node is highlighted.
+
+The **Index throughput** table groups output plugin IDs across all nodes and sorts them by total
+records/s, highest first. Only nodes currently **Up** contribute; down or stale nodes are excluded.
+A rate appears after two successful collections. If a plugin counter is unavailable or reset, that
+node's contribution is omitted rather than treated as zero; the **Nodes** column shows how many nodes
+have a current rate out of how many up nodes report the ID. With `include_config false`, flui cannot
+read the destination index name, so use each output's unique `@id` as the stable index/route name shown here.
+
+## Reading the node dashboard
+
+The overview charts aggregate all reported output plugins. Buffered bytes, queued chunks and
+record rates are summed by timestamp; free buffer is the **lowest** reported percentage, not disk space.
+Missing values are excluded, not treated as zero. Buffer charts sum each plugin's peak in each time bucket,
+so they are not an exact simultaneous peak. Output rates can count the same record more than once if it
+passes through multiple outputs.
+
+The plugin table shows each plugin's latest bucket in the selected range. Search by ID or type;
+click a column heading to sort.
+The retry counter is cumulative and does not alone indicate a current failure. Rows of plugins absent
+from the newest bucket reflect earlier samples; these may belong to removed plugins.
+Select a plugin name to open its charts. Only one plugin's charts are open at a time.
+
+**Up** means the monitor endpoint is reachable, not that every output delivered its records successfully.
+Zero buffered bytes can mean no traffic or fast flushing; use throughput and retries alongside it.
+Check the last collection time when a node is down or stale.
+
+### Plugin names without `@id`
+
+Metrics work without `@id`. Fluentd then reports generated IDs such as `object:698`, which can change on
+restart and cannot reliably identify a log route. With `include_config false`, flui cannot infer the match
+tag or the destination index from these IDs. Keep this setting: exposing the config may expose credentials.
+
+For stable names and continuous history, give each output a unique `@id`, for example `@id out_access`
+inside its `<match>` block. Existing history under a generated ID remains under that old ID.

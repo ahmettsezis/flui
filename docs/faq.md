@@ -1,60 +1,42 @@
 # FAQ
 
-## Installation
+## A node shows **Down**
 
-**`make: npm: No such file or directory`:** Node.js is missing. Install Node.js 22
-([installation](installation.md#1-build-tools)).
-
-**`invalid go version '1.26.0'` or `unknown directive: toolchain`:** Go is older than 1.21 (Ubuntu 22.04 ships
-1.18). Install Go 1.27.4 from go.dev and make sure `go version` shows it (`which -a go`).
-
-**`curl: Connection refused` right after starting:** the first start creates the CA and certificate and takes
-a few seconds. Retry; if it persists, check `journalctl -u flui-server -n 30`.
-
-**`invalid configuration`:** flui rejects unknown or invalid keys and prints which one. Compare with
-[configuration](configuration.md).
-
-## Nodes
-
-**A node is Down:** flui cannot reach `monitor_agent`. Test from the flui server:
+flui cannot reach `monitor_agent`. From the flui server:
 
 ```sh
 curl -s http://<fluentd-host>:24220/api/plugins.json | head
 ```
 
-*Connection refused* → check `bind`/`port` and that Fluentd was reloaded. *Timeout* → a firewall blocks 24220.
+- Connection refused → check `bind` / `port` in the `monitor_agent` block and that Fluentd was reloaded.
+- Timeout → a firewall is blocking TCP 24220 from the flui server ([rules](setup.md#network-and-firewall)).
 
-**A node is Stale:** it answered before but no data arrived for `collector.stale_after`. Fluentd is usually
-overloaded or restarting.
+## A node shows **Stale**
 
-**Plugins are named `object:<number>`:** add a unique `@id` to every output and reload Fluentd.
+Data stopped arriving but the node was reachable before. Usually Fluentd is overloaded or restarting.
+Check the node's last collection time and the Fluentd log.
 
-## Log console
+## Plugins are named `object:<number>`
 
-**Empty console:** normal while Fluentd logs no warnings. Otherwise check on the Fluentd host:
+Fluentd generates those IDs for outputs without an explicit `@id`. Add a unique `@id` to every
+`<match>` block and reload; see [Plugin names without `@id`](setup.md#plugin-names-without-id).
+
+## Browser shows a certificate warning
+
+flui uses a self-signed certificate by default. Configure your own certificate ([TLS](configuration.md#tls)).
+
+## I lost the admin password
+
+On the flui server:
 
 ```sh
-grep flui_logs /var/log/fluent/fluentd.log
+sudo -u flui flui-server user reset-password admin
 ```
 
-| Message | Fix |
-|---|---|
-| `401` | Wrong or replaced token: select **New token** and update the snippet |
-| SSL / certificate error | Wrong `/etc/fluent/flui-ca.pem`, or the `public_url` host is not in the certificate |
-| Connection refused / timeout | `public_url` is not reachable from the Fluentd host (DNS, port, firewall) |
+## The database is growing too fast
 
-**The snippet has the wrong address:** set `server.public_url`, restart flui and create a **New token**.
+Lower `retention` ([configuration](configuration.md#retention)).
 
-## Other
+## Does flui support Prometheus, Kubernetes discovery, alerts, SSO?
 
-**Certificate warning in the browser:** expected with the self-signed certificate. Use your own certificate
-or a load balancer ([TLS](configuration.md#tls)).
-
-**Lost admin password:** `sudo -u flui flui-server user reset-password admin` (Docker:
-`docker compose -f deploy/compose/docker-compose.yml exec flui flui-server user reset-password admin`).
-
-**Sign-in fails with 403 behind a load balancer:** it rewrites the `Host` header. Pass it unchanged.
-
-**Database grows too fast:** lower `retention`.
-
-**Prometheus, alerts, SSO?** Not supported. flui does not need Prometheus.
+Not yet. Alerts and SSO (OIDC/LDAP) are on the roadmap. Prometheus is intentionally not required.
